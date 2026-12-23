@@ -5,7 +5,7 @@
 
 ## What is it?
 
-**fnv-c** is a Python 3.7+ FNV (`fnv0`, `fnv1`, `fnv1a`) **non-cryptographic** hash library implemented in C through libffi.
+**fnv-c** is a Python 3.11+ FNV (`fnv0`, `fnv1`, `fnv1a`) **non-cryptographic** hash library implemented in C through libffi.
 
 FNV ("Fowler–Noll–Vo") is is a non-cryptographic hash function created by Glenn Fowler, Landon Curt Noll, and Kiem-Phong.
 FNV is probably not the "best" non-cryptographic hash function but:
@@ -18,11 +18,11 @@ More details on [this Wikepedia article](https://en.wikipedia.org/wiki/Fowler%E2
 
 ## Features
 
-- speed: 
+- speed:
     - up to **800 MB/s** hashing speed *(on Macbook Pro M1 (2020) with `fnv0_64`)*
     - **6 800%** faster than basic Python implementation, **70%** faster than `pyhash` *(when hashing 100 bytes with `fnv0_64` on a cloud VM)*
 - portability:
-    - tested with recent Python versions (3.7+)
+    - tested with recent Python versions (3.11+)
     - compatible with ARM64
     - compatible (and tested) with PyPy
 
