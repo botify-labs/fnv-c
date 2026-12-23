@@ -5,13 +5,20 @@ on:
     branches:
       - "main"
 
+env:
+  UV_FROZEN: "true"
+
+permissions:
+  contents: read
+
 jobs:
   githubpages:
+    name: Publish to GitHub Pages
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pages: write
-      id-token: write
+      pages: write # deploy to GitHub Pages
+      id-token: write # required by the deployment
     concurrency:
       group: "pages"
       cancel-in-progress: true
@@ -19,12 +26,16 @@ jobs:
       name: github-pages
     steps:
       - name: Checkout
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install uv
-        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
-          enable-cache: true
+          version: "0.14.0"
+          enable-cache: false
+          python-version: "3.14"
 
       - name: Install deps and build the extension
         run: uv sync
@@ -33,10 +44,10 @@ jobs:
         run: uv run invoke apidoc
 
       - name: Upload artifact to Github Pages
-        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: "apihtml/"
 
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
