@@ -62,11 +62,6 @@ skip = ["cp314t-*", "cp315t-*", "pp312-*"]
 # Only 64-bit wheels (x86_64). Drop legacy 32-bit (i686) builds.
 archs = ["auto64"]
 
-[tool.cibuildwheel.macos]
-# Separate arm64 + x86_64 wheels. The Apple-silicon runner builds arm64
-# natively and cross-compiles x86_64 (its tests are skipped automatically).
-archs = ["x86_64", "arm64"]
-
 [tool.coverage.run]
 relative_files = true
 omit = ["fnv_c/ext/build.py"]
