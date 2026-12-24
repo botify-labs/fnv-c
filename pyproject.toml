@@ -52,6 +52,8 @@ build-frontend = "build"
 # Build the wheel, then run the actual test suite against it.
 test-requires = "pytest"
 test-command = "pytest {project}/tests"
+# pip doesn't read uv's `exclude-newer`: same 5-day wait for the build and test tools.
+environment = { PIP_UPLOADED_PRIOR_TO = "P5D" }
 # PyPy is opt-in since cibuildwheel 4.x (gives us pp311; pp310 is EOL).
 enable = ["pypy"]
 # Don't ship free-threaded (3.14t, 3.15t) nor PyPy 3.12 wheels yet — they aren't
