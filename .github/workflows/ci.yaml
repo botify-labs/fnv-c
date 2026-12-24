@@ -1,154 +1,167 @@
 name: CI
 
 on:
+  pull_request:
   push:
-    branches:
-      - main
-  pull_request: {}
+    branches: [main]
   release:
-    types:
-      - created
+    types: [created]
 
-# Cancel an in-progress run when a newer one starts for the same branch/PR.
-# Releases are exempt so an in-flight publish is never interrupted.
+env:
+  UV_FROZEN: "true"
+
+permissions:
+  contents: read
+
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'release' }}
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  linux_lint_and_test:
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14", "pypy3.10", "pypy3.11"]
-    steps:
-      - run: echo "🎉 The job was automatically triggered by a ${{ github.event_name }} event. Selected python version is ${{ matrix.python-version }}."
-      - run: echo "🐧 This job is now running on a ${{ runner.os }} server hosted by GitHub!"
-      - run: echo "🔎 The name of your branch is ${{ github.ref }} and your repository is ${{ github.repository }}."
-      - name: Check out repository code
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-      - name: Install uv
-        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
-        with:
-          enable-cache: true
-      - name: Install deps and build the extension
-        run: uv sync --python "${{ matrix.python-version }}"
-      - name: Display Python version
-        run: uv run python --version
-      - name: Run lint
-        run: uv run invoke lint --no-fix
-      - name: Run tests
-        run: uv run invoke test --coverage
-      - name: Upload coverage reports to Codecov
-        if: matrix.python-version == '3.12' && github.ref == 'refs/heads/main' && github.event_name == 'push'
-        uses: codecov/codecov-action@ab904c41d6ece82784817410c45d8b8c02684457 # v3.1.6
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-
-  macos_test:
-    runs-on: macos-latest
-    strategy:
-      matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14", "pypy3.10", "pypy3.11"]
-    steps:
-      - name: Checkout
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
-        with:
-          enable-cache: true
-
-      - name: Install deps and build the extension
-        run: uv sync --python "${{ matrix.python-version }}"
-
-      - name: Run tests
-        run: uv run invoke test --coverage
-
-  # --- Release: only runs on a published release, and only after the test
-  # jobs above succeed, so we never publish something that wasn't tested. ---
-
-  build_wheels:
-    name: Build wheels on ${{ matrix.os }}
-    needs: [linux_lint_and_test, macos_test]
-    if: github.event_name == 'release'
+  tests:
+    name: py${{ matrix.python-version }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
+      matrix:
+        # Intel Macs: GitHub often has no Apple silicon machine, and then cancels the job
+        # after 15 minutes (https://github.com/actions/runner-images/issues/15291).
+        os: [ubuntu-latest, macos-26-intel]
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15", "pypy3.11"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.14.0"
+          enable-cache: false
+          python-version: ${{ matrix.python-version }}
+      - run: uv run invoke test --coverage
+        env:
+          COVERAGE_FILE: .coverage.${{ matrix.os }}-${{ matrix.python-version }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-${{ matrix.os }}-${{ matrix.python-version }}
+          path: .coverage.${{ matrix.os }}-${{ matrix.python-version }}
+          include-hidden-files: true
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.14.0"
+          enable-cache: false
+          python-version: "3.14"
+      - run: uv sync --all-groups
+      - run: uv run --group dev prek run --all-files --show-diff-on-failure
+      - run: uv run invoke apidoc # docs.yaml only builds the docs after a merge
+
+  coverage:
+    name: Coverage
+    runs-on: ubuntu-latest
+    needs: tests
+    permissions:
+      pull-requests: write # comment on the PR
+      contents: write # push to the coverage data branch
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-*
+          merge-multiple: true
+      - id: coverage_comment
+        if: github.event_name != 'release' # the action fails on this event
+        uses: py-cov-action/python-coverage-comment-action@07249dd712cd2464873eb8a59a24f97fd281e76f # v4.6
+        with:
+          GITHUB_TOKEN: ${{ github.token }}
+          MERGE_COVERAGE_FILES: true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.coverage_comment.outputs.COMMENT_FILE_WRITTEN == 'true'
+        with:
+          name: python-coverage-comment-action
+          path: python-coverage-comment-action.txt
+
+  build-wheels:
+    name: Build wheels (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
       matrix:
         # ubuntu-latest = x86_64, ubuntu-24.04-arm = native aarch64 (no QEMU),
-        # macos-latest builds both arm64 + x86_64 (see [tool.cibuildwheel.macos]),
-        # windows-latest = win_amd64.
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
+        # macos-26-intel = x86_64, macos-latest = arm64, windows-latest = win_amd64 + win32.
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-26-intel, macos-latest, windows-latest]
+        # Only a release needs an Apple silicon machine (see the tests job above).
+        exclude:
+          - os: ${{ github.event_name != 'release' && 'macos-latest' }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # dunamai (invoke bump-version) needs the full history and tags.
-          fetch-depth: 0
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
-
-      - name: Bump version
-        run: uv run --no-project --with invoke --with dunamai invoke bump-version
-
-      - name: Build wheels
-        # Builds manylinux + musllinux wheels and runs auditwheel repair
-        # automatically. Covers CPython 3.10-3.14 and PyPy 3.10-3.11
-        # (cibuildwheel reads requires-python from pyproject.toml).
-        run: uvx cibuildwheel@4.1.0 --output-dir wheelhouse
-
-      - name: Upload wheels
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
-          name: wheels-${{ matrix.os }}
+          version: "0.14.0"
+          enable-cache: false
+          python-version: "3.14"
+      - run: uv run --only-group release invoke bump-version
+      # Also runs the test suite against each wheel (see [tool.cibuildwheel])
+      - run: uv run --only-group release cibuildwheel --output-dir wheelhouse
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-${{ matrix.os }}
           path: wheelhouse/*.whl
 
-  build_sdist:
+  build-sdist:
     name: Build sdist
-    needs: [linux_lint_and_test, macos_test]
-    if: github.event_name == 'release'
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
-
-      - name: Bump version
-        run: uv run --no-project --with invoke --with dunamai invoke bump-version
-
-      - name: Build sdist
-        run: uv build --sdist --out-dir dist
-
-      - name: Upload sdist
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
-          name: sdist
+          version: "0.14.0"
+          enable-cache: false
+          python-version: "3.14"
+      - run: uv run --only-group release invoke bump-version
+      - run: uv build # also builds a wheel from the sdist, to test it
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-sdist
           path: dist/*.tar.gz
 
-  upload:
-    name: Upload to PyPI
-    needs: [build_wheels, build_sdist]
-    if: github.event_name == 'release'
+  success:
+    name: success
     runs-on: ubuntu-latest
-    # Trusted publishing: PyPI mints a short-lived token from this job's OIDC
-    # identity, so no API token / password secret is needed. Requires a trusted
-    # publisher configured on PyPI, bound to the `release` environment.
+    if: always()
+    needs: [tests, lint, coverage, build-wheels, build-sdist]
+    steps:
+      # Accept only "success": a job that never got a machine ends as "abandoned".
+      - run: jq -e 'all(.[]; .result == "success")' <<< "$NEEDS"
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+
+  publish:
+    name: Publish to PyPI
+    runs-on: ubuntu-latest
+    if: github.event_name == 'release'
+    needs: success
     environment:
       name: release
       url: https://pypi.org/p/fnv-c
     permissions:
-      id-token: write
+      id-token: write # PyPI trusted publishing
     steps:
-      - name: Download all artifacts
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          pattern: dist-*
           path: dist
           merge-multiple: true
-
-      - name: Upload to PyPi
-        uses: pypa/gh-action-pypi-publish@cef221092ed1bacb1cc03d23a2d87d1d172e277b # v1.14.0
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

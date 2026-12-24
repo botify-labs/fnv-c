@@ -1,7 +1,7 @@
-CFLAGS:=-Wall 
+CFLAGS:=-Wall
 
 .PHONY: all
-all: fnv.o 
+all: fnv.o
 
 fnv.o: fnv.c fnv.h
 	$(CC) -c $(CFLAGS) $<
