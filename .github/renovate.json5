@@ -1,0 +1,30 @@
+{
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+  extends: [
+    'config:recommended',
+    ':enablePreCommit',
+    'helpers:pinGitHubActionDigests',
+  ],
+  schedule: ['before 4am on Saturday'],
+  minimumReleaseAge: '5 days',
+  // autofix.ci pushes lint fixes to Renovate's branches: Renovate must still treat them as its own.
+  gitIgnoredAuthors: ['114827586+autofix-ci[bot]@users.noreply.github.com'],
+  lockFileMaintenance: {
+    enabled: true,
+    automerge: true,
+    // Renovate can't check release ages in a lock file refresh and would hold the PR forever.
+    // uv applies the same delay itself: see `exclude-newer` in pyproject.toml.
+    minimumReleaseAge: null,
+  },
+  packageRules: [
+    {
+      groupName: 'all dependencies',
+      groupSlug: 'all',
+      matchPackageNames: ['*'],
+    },
+  ],
+  automerge: true,
+  // Renovate merges once every check is green. GitHub's own auto-merge only waits for the
+  // required checks, and merges a red PR when there are none.
+  platformAutomerge: false,
+}

@@ -68,4 +68,3 @@ uint64_t fnv1a_64(void *data, size_t len)
 {
     return _fnv_64(data, len, FNV1_64_INIT, FNV_64_PRIME, 1);
 }
-

@@ -13,10 +13,16 @@ uv sync
 
 This project uses [Invoke](https://www.pyinvoke.org/) to launch various dev scripts.
 
-For example, to execute linting:
+For example, to execute linting (all the [prek](https://prek.j178.dev/) hooks):
 
 ```
 uv run invoke lint
+```
+
+To run these hooks on each commit:
+
+```
+uv run prek install
 ```
 
 To get the list of all dev scripts

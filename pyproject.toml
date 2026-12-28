@@ -1,19 +1,19 @@
 [build-system]
-requires = ["setuptools", "wheel", "cffi>=1.17"]
+requires = ["setuptools>=77", "wheel", "cffi>=1.17"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "fnv-c"
-description = "Python 3.10+ FNV (fnv0, fnv1, fnv1a) non-cryptographic hash library implemented in C through libffi"
+description = "Python 3.11+ FNV (fnv0, fnv1, fnv1a) non-cryptographic hash library implemented in C through libffi"
 readme = "README.md"
-requires-python = ">=3.10"
-license = { file = "LICENSE" }
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "Fabien MARTY", email = "fabien.marty@botify.com" }]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: Implementation :: PyPy",
-    "License :: OSI Approved :: MIT License",
 ]
 dependencies = ["cffi>=1.0.0"]
 # The version is injected by setup.py (bumped at release time by dunamai).
@@ -23,17 +23,24 @@ dynamic = ["version"]
 Homepage = "https://github.com/botify-labs/fnv-c"
 
 [dependency-groups]
+release = ["cibuildwheel", "dunamai", "invoke"]
 dev = [
-    "black",
+    { include-group = "release" },
     "ruff",
+    "prek",
+    "zizmor",
     "pytest",
     "pytest-cov",
     "coverage",
-    "invoke",
-    "dunamai",
     "pdoc3",
     "cffi>=1.17",
 ]
+
+[tool.uv]
+exclude-newer = "5 days"
+# pdoc3 0.11.6 breaks the "Args" and "Returns" titles with newer versions. Fixed
+# upstream: remove this once a newer pdoc3 is released.
+constraint-dependencies = ["markdown<3.10.3"]
 
 [tool.setuptools.packages.find]
 include = ["fnv_c*"]
@@ -45,25 +52,25 @@ build-frontend = "build"
 # Build the wheel, then run the actual test suite against it.
 test-requires = "pytest"
 test-command = "pytest {project}/tests"
+# pip doesn't read uv's `exclude-newer`: same 5-day wait for the build and test tools.
+environment = { PIP_UPLOADED_PRIOR_TO = "P5D" }
 # PyPy is opt-in since cibuildwheel 4.x (gives us pp311; pp310 is EOL).
 enable = ["pypy"]
-# Don't ship free-threaded (3.14t) wheels yet — they aren't covered by our
-# own test matrix. Enable once we add a 3.14t CI job.
-skip = ["cp314t-*"]
+# Don't ship free-threaded (3.14t, 3.15t) nor PyPy 3.12 wheels yet — they aren't
+# covered by our own test matrix. Enable them once we add the CI jobs.
+skip = ["cp314t-*", "cp315t-*", "pp312-*"]
 
 [tool.cibuildwheel.linux]
 # Only 64-bit wheels (x86_64). Drop legacy 32-bit (i686) builds.
 archs = ["auto64"]
 
-[tool.cibuildwheel.macos]
-# Separate arm64 + x86_64 wheels. The Apple-silicon runner builds arm64
-# natively and cross-compiles x86_64 (its tests are skipped automatically).
-archs = ["x86_64", "arm64"]
+[tool.coverage.run]
+relative_files = true
+omit = ["fnv_c/ext/build.py"]
 
 [tool.ruff]
 line-length = 88
-target-version = "py310"
-extend-exclude = ["docs/python", "html"]
+extend-exclude = ["docs/python", "html", "*.md"]
 
 [tool.ruff.lint]
 # Enable Pyflakes `E` and `F` codes by default.
